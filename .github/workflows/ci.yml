@@ -1,0 +1,62 @@
+name: CI
+
+# Streamlit Community Cloud redeploys the app by itself whenever main changes.
+# This workflow checks the code first, then checks that the live app responds.
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    name: Install and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile all files
+        run: python -m compileall -q .
+
+      - name: Smoke test
+        run: |
+          python - <<'EOF'
+          import analysis, config, llm, pdf_utils
+
+          resume = "Python developer. Built REST API services with Flask and PostgreSQL. Agile team."
+          jd = "We need a Python developer with Django, AWS, Docker and REST API experience. Agile."
+          result = analysis.compare(resume, jd)
+          assert 0 <= result["score"] <= 100, result
+          assert "python" in result["matching"], result
+          assert "docker" in result["missing"], result
+
+          pdf = pdf_utils.markdown_to_pdf("# Jane Doe\n\n## Skills\n- Python\n- SQL")
+          assert pdf[:4] == b"%PDF", "PDF export failed"
+
+          ok, status = llm.check_llm()
+          assert (ok, status) in {(True, "ok"), (False, "no_key")}, (ok, status)
+          print("Smoke test passed. Score:", result["score"])
+          EOF
+
+  live-check:
+    name: Check the live app responds
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Streamlit to redeploy, then request the app
+        run: |
+          sleep 90
+          curl --fail --silent --show-error --location \
+            --retry 5 --retry-delay 20 --retry-all-errors \
+            --output /dev/null \
+            https://resume-optimizer-lethaboanyanwu.streamlit.app/
