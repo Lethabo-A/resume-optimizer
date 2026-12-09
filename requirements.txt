@@ -1,0 +1,6 @@
+streamlit>=1.35
+pymupdf>=1.24
+groq>=0.11
+python-dotenv>=1.0
+truststore>=0.9
+reportlab>=4.0
